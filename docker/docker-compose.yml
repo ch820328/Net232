@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: net232_postgres
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: net232
+    ports:
+      - "11001:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U user -d net232" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: net232_redis
+    ports:
+      - "11002:6379"
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build:
+      context: ../server
+      dockerfile: Dockerfile.dev
+    container_name: net232_server
+    ports:
+      - "11000:11000"
+    volumes:
+      - ../server:/usr/src/app
+      - cargo_cache:/usr/local/cargo/registry
+      - target_cache:/usr/src/app/target
+    environment:
+      - DATABASE_URL=postgres://user:password@postgres:5432/net232
+      - REDIS_URL=redis://redis:6379/
+      - PORT=11000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  client:
+    build:
+      context: ../client
+      dockerfile: Dockerfile.dev
+    container_name: net232_client
+    ports:
+      - "11003:8081"
+      - "11004:19000"
+      - "11005:19001"
+      - "11006:19002"
+    environment:
+      - EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
+      - REACT_NATIVE_PACKAGER_HOSTNAME=localhost
+    volumes:
+      - ../client:/usr/src/app
+      - node_modules_cache:/usr/src/app/node_modules
+    depends_on:
+      - server
+
+volumes:
+  pgdata:
+  redisdata:
+  cargo_cache:
+  target_cache:
+  node_modules_cache:

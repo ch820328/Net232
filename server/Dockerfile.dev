@@ -1,0 +1,17 @@
+FROM rust:1.88-slim
+
+# Install dependencies for compilation
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install cargo-watch and sqlx-cli
+RUN cargo install cargo-watch
+RUN cargo install sqlx-cli --no-default-features --features rustls,postgres
+
+WORKDIR /usr/src/app
+
+# Since we use volumes for hot reloading, we don't COPY source code here
+# We just define the command to run when the container starts
+CMD ["cargo", "watch", "-x", "run --bin server"]
