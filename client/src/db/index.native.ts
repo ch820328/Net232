@@ -1,7 +1,7 @@
 import { Database } from '@nozbe/watermelondb';
 import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 import schema from './schema';
-import { SalaryProfile, RsuGrant, RsuVesting, BudgetEntry, RecurringRule } from './models';
+import { SalaryProfile, RsuGrant, RsuVesting, BudgetGroup, BudgetEntry, RecurringRule } from './models';
 
 const adapter = new SQLiteAdapter({
     schema,
@@ -13,7 +13,7 @@ const adapter = new SQLiteAdapter({
 
 const database = new Database({
     adapter,
-    modelClasses: [SalaryProfile, RsuGrant, RsuVesting, BudgetEntry, RecurringRule],
+    modelClasses: [SalaryProfile, RsuGrant, RsuVesting, BudgetGroup, BudgetEntry, RecurringRule],
 });
 
 export default database;

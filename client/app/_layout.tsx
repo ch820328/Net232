@@ -10,9 +10,19 @@ import database from '../src/db';
 import { colors } from '../src/theme';
 import { useSyncManager } from '../src/hooks/useSyncManager';
 
+import { seedDefaultSalaryProfile, seedDefaultGroups, seedCompleteUserRules } from '../src/db/writes';
+
 // Mounts the pull interval + app foreground listener for the entire app
 function SyncProvider({ children }: { children: React.ReactNode }) {
     useSyncManager({ intervalMs: 30_000 }); // pull every 30 s
+    React.useEffect(() => {
+        const init = async () => {
+            await seedDefaultSalaryProfile();
+            await seedDefaultGroups();
+            await seedCompleteUserRules();
+        };
+        init();
+    }, []);
     return <>{children}</>;
 }
 

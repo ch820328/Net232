@@ -105,6 +105,7 @@ async fn pull_changes(
             r#"SELECT id::text, user_id::text,
                       gross_pay::text, food_allowance::text,
                       labor_ins::text, health_ins::text, welfare::text, withholding_tax::text,
+                      payday, components::text, last_generated_month,
                       extract(epoch from updated_at)::bigint * 1000 AS updated_at_ms,
                       deleted_at
                FROM salary_profiles WHERE updated_at > $1"#,
@@ -125,25 +126,65 @@ async fn pull_changes(
                 }
             } else {
                 updated.push(json!({
-                    "id":              row.try_get::<Option<String>,_>("id").ok().flatten(),
-                    "user_id":         row.try_get::<Option<String>,_>("user_id").ok().flatten(),
-                    "gross_pay":       row.try_get::<Option<String>,_>("gross_pay").ok().flatten(),
-                    "food_allowance":  row.try_get::<Option<String>,_>("food_allowance").ok().flatten(),
-                    "labor_ins":       row.try_get::<Option<String>,_>("labor_ins").ok().flatten(),
-                    "health_ins":      row.try_get::<Option<String>,_>("health_ins").ok().flatten(),
-                    "welfare":         row.try_get::<Option<String>,_>("welfare").ok().flatten(),
-                    "withholding_tax": row.try_get::<Option<String>,_>("withholding_tax").ok().flatten(),
-                    "updated_at":      row.try_get::<Option<i64>,_>("updated_at_ms").ok().flatten(),
+                    "id":                   row.try_get::<Option<String>,_>("id").ok().flatten(),
+                    "user_id":              row.try_get::<Option<String>,_>("user_id").ok().flatten(),
+                    "gross_pay":            row.try_get::<Option<String>,_>("gross_pay").ok().flatten(),
+                    "food_allowance":       row.try_get::<Option<String>,_>("food_allowance").ok().flatten(),
+                    "labor_ins":            row.try_get::<Option<String>,_>("labor_ins").ok().flatten(),
+                    "health_ins":           row.try_get::<Option<String>,_>("health_ins").ok().flatten(),
+                    "welfare":              row.try_get::<Option<String>,_>("welfare").ok().flatten(),
+                    "withholding_tax":      row.try_get::<Option<String>,_>("withholding_tax").ok().flatten(),
+                    "payday":               row.try_get::<Option<i32>,_>("payday").ok().flatten(),
+                    "components":           row.try_get::<Option<String>,_>("components").ok().flatten(),
+                    "last_generated_month": row.try_get::<Option<String>,_>("last_generated_month").ok().flatten(),
+                    "updated_at":           row.try_get::<Option<i64>,_>("updated_at_ms").ok().flatten(),
                 }));
             }
         }
         tables.insert("salary_profiles".into(), TableChanges { created, updated, deleted });
     }
 
+    // ── budget_groups ────────────────────────────────────────────────────────
+    {
+        let rows = sqlx::query(
+            r#"SELECT id::text, user_id::text, name, color, sort_order,
+                      extract(epoch from updated_at)::bigint * 1000 AS updated_at_ms,
+                      deleted_at
+               FROM budget_groups WHERE updated_at > $1"#,
+        )
+        .bind(since)
+        .fetch_all(db)
+        .await?;
+
+        let mut created = vec![];
+        let mut updated = vec![];
+        let mut deleted = vec![];
+
+        for row in rows {
+            let del: Option<chrono::DateTime<chrono::Utc>> = row.try_get("deleted_at").ok().flatten();
+            if del.is_some() {
+                if let Some(id) = row.try_get::<Option<String>, _>("id").ok().flatten() {
+                    deleted.push(id);
+                }
+            } else {
+                updated.push(json!({
+                    "id":         row.try_get::<Option<String>,_>("id").ok().flatten(),
+                    "user_id":    row.try_get::<Option<String>,_>("user_id").ok().flatten(),
+                    "name":       row.try_get::<Option<String>,_>("name").ok().flatten(),
+                    "color":      row.try_get::<Option<String>,_>("color").ok().flatten(),
+                    "sort_order": row.try_get::<Option<i32>,_>("sort_order").ok().flatten(),
+                    "updated_at": row.try_get::<Option<i64>,_>("updated_at_ms").ok().flatten(),
+                }));
+            }
+        }
+        tables.insert("budget_groups".into(), TableChanges { created, updated, deleted });
+    }
+
     // ── budget_entries ───────────────────────────────────────────────────────
     {
         let mut rows = sqlx::query(
             r#"SELECT id::text, user_id::text, month, category_id, amount::text, status,
+                      group_id::text,
                       extract(epoch from updated_at)::bigint * 1000 AS updated_at_ms,
                       deleted_at
                FROM budget_entries WHERE updated_at > $1"#,
@@ -164,14 +205,13 @@ async fn pull_changes(
                  if let Ok(profile) = sqlx::query_as::<_, crate::core::models::SalaryProfile>("SELECT * FROM salary_profiles WHERE user_id = $1 LIMIT 1").bind(user_id).fetch_one(db).await {
                      let auto_entries = crate::core::budget::generate_tax_amortization(&profile, 2025);
                      for e in auto_entries {
-                         // Insert if not already there (though we checked rows.is_empty)
                          let _ = sqlx::query("INSERT INTO budget_entries (id, user_id, month, category_id, amount, status, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING")
                              .bind(e.id).bind(e.user_id).bind(e.month).bind(e.category_id).bind(e.amount).bind(e.status).bind(e.updated_at)
                              .execute(db).await;
                      }
-                     // Re-pull since we just added them
                      rows = sqlx::query(
                         r#"SELECT id::text, user_id::text, month, category_id, amount::text, status,
+                                  group_id::text,
                                   extract(epoch from updated_at)::bigint * 1000 AS updated_at_ms,
                                   deleted_at
                            FROM budget_entries WHERE updated_at > $1"#
@@ -194,6 +234,7 @@ async fn pull_changes(
                     "category_id": row.try_get::<Option<String>,_>("category_id").ok().flatten(),
                     "amount":      row.try_get::<Option<String>,_>("amount").ok().flatten(),
                     "status":      row.try_get::<Option<String>,_>("status").ok().flatten(),
+                    "group_id":    row.try_get::<Option<String>,_>("group_id").ok().flatten(),
                     "updated_at":  row.try_get::<Option<i64>,_>("updated_at_ms").ok().flatten(),
                 }));
             }
@@ -330,12 +371,37 @@ async fn push_changes(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut tx = db.begin().await?;
 
+    // Dynamic auto-creation of mock users based on incoming sync data user IDs to satisfy foreign keys
+    let mut user_ids = std::collections::HashSet::new();
+    for (_table_name, table_changes) in &changes.tables {
+        for record in table_changes.created.iter().chain(table_changes.updated.iter()) {
+            if let Some(uid_str) = record["user_id"].as_str() {
+                if let Ok(uid) = uid_str.parse::<uuid::Uuid>() {
+                    user_ids.insert(uid);
+                }
+            }
+        }
+    }
+
+    for uid in user_ids {
+        let email = format!("user-{}@net232.app", uid);
+        sqlx::query(
+            "INSERT INTO users (id, email, password_hash) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"
+        )
+        .bind(uid)
+        .bind(email)
+        .bind("nopassword")
+        .execute(&mut *tx)
+        .await?;
+    }
+
     for (table_name, table_changes) in &changes.tables {
         // ── upserts (created + updated) ──────────────────────────────────────
         for record in table_changes.created.iter().chain(table_changes.updated.iter()) {
             match table_name.as_str() {
                 "salary_profiles" => upsert_salary_profile(&mut tx, record).await?,
                 "budget_entries"  => upsert_budget_entry(&mut tx, record).await?,
+                "budget_groups"   => upsert_budget_group(&mut tx, record).await?,
                 "rsu_grants"      => upsert_rsu_grant(&mut tx, record).await?,
                 "rsu_vestings"    => upsert_rsu_vesting(&mut tx, record).await?,
                 "recurring_rules" => upsert_recurring_rule(&mut tx, record).await?,
@@ -348,6 +414,7 @@ async fn push_changes(
             let sql = match table_name.as_str() {
                 "salary_profiles" => "UPDATE salary_profiles SET deleted_at = NOW() WHERE id = $1::uuid",
                 "budget_entries"  => "UPDATE budget_entries  SET deleted_at = NOW() WHERE id = $1::uuid",
+                "budget_groups"   => "UPDATE budget_groups   SET deleted_at = NOW() WHERE id = $1::uuid",
                 "rsu_grants"      => "UPDATE rsu_grants      SET deleted_at = NOW() WHERE id = $1::uuid",
                 "rsu_vestings"    => "UPDATE rsu_vestings    SET deleted_at = NOW() WHERE id = $1::uuid",
                 "recurring_rules" => "UPDATE recurring_rules SET deleted_at = NOW() WHERE id = $1::uuid",
@@ -387,12 +454,14 @@ async fn upsert_salary_profile(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         r#"INSERT INTO salary_profiles
-               (id, user_id, gross_pay, food_allowance, labor_ins, health_ins, welfare, withholding_tax, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+               (id, user_id, gross_pay, food_allowance, labor_ins, health_ins, welfare, withholding_tax, payday, components, last_generated_month, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)
            ON CONFLICT (id) DO UPDATE
              SET gross_pay=EXCLUDED.gross_pay, food_allowance=EXCLUDED.food_allowance,
                  labor_ins=EXCLUDED.labor_ins, health_ins=EXCLUDED.health_ins,
                  welfare=EXCLUDED.welfare, withholding_tax=EXCLUDED.withholding_tax,
+                 payday=EXCLUDED.payday, components=EXCLUDED.components,
+                 last_generated_month=EXCLUDED.last_generated_month,
                  updated_at=EXCLUDED.updated_at
              WHERE salary_profiles.updated_at < EXCLUDED.updated_at"#,
     )
@@ -404,6 +473,9 @@ async fn upsert_salary_profile(
     .bind(parse_bd(r, "health_ins", "0"))
     .bind(parse_bd(r, "welfare", "0"))
     .bind(parse_bd(r, "withholding_tax", "0"))
+    .bind(r["payday"].as_i64().map(|v| v as i32))
+    .bind(r["components"].as_str().unwrap_or("[]"))
+    .bind(r["last_generated_month"].as_str())
     .bind(parse_ts(r, "updated_at"))
     .execute(&mut **tx)
     .await?;
@@ -414,11 +486,15 @@ async fn upsert_budget_entry(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     r: &Value,
 ) -> Result<(), sqlx::Error> {
+    let group_id: Option<uuid::Uuid> = r["group_id"].as_str()
+        .and_then(|s| s.parse().ok());
+
     sqlx::query(
-        r#"INSERT INTO budget_entries (id, user_id, month, category_id, amount, status, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)
+        r#"INSERT INTO budget_entries (id, user_id, month, category_id, amount, status, group_id, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
            ON CONFLICT (id) DO UPDATE
              SET amount=EXCLUDED.amount, status=EXCLUDED.status,
+                 group_id=EXCLUDED.group_id,
                  updated_at=EXCLUDED.updated_at
              WHERE budget_entries.updated_at < EXCLUDED.updated_at"#,
     )
@@ -428,6 +504,31 @@ async fn upsert_budget_entry(
     .bind(r["category_id"].as_str().unwrap_or(""))
     .bind(parse_bd(r, "amount", "0"))
     .bind(r["status"].as_str().unwrap_or("MANUAL"))
+    .bind(group_id)
+    .bind(parse_ts(r, "updated_at"))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn upsert_budget_group(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    r: &Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"INSERT INTO budget_groups (id, user_id, name, color, sort_order, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (id) DO UPDATE
+             SET name=EXCLUDED.name, color=EXCLUDED.color,
+                 sort_order=EXCLUDED.sort_order,
+                 updated_at=EXCLUDED.updated_at
+             WHERE budget_groups.updated_at < EXCLUDED.updated_at"#,
+    )
+    .bind(parse_uuid(r, "id"))
+    .bind(parse_uuid(r, "user_id"))
+    .bind(r["name"].as_str().unwrap_or(""))
+    .bind(r["color"].as_str())
+    .bind(r["sort_order"].as_i64().unwrap_or(0) as i32)
     .bind(parse_ts(r, "updated_at"))
     .execute(&mut **tx)
     .await?;

@@ -13,7 +13,8 @@ import {
     ScrollView
 } from 'react-native';
 import { colors, spacing, fontSize, fontWeight, radius, shadows } from '../theme';
-import { RecurringRule } from '../db/models';
+import { RecurringRule, BudgetGroup } from '../db/models';
+import { Divider } from './ui';
 
 interface BudgetRuleModalProps {
     visible: boolean;
@@ -23,8 +24,10 @@ interface BudgetRuleModalProps {
         amount: number;
         pattern: string;
         durationEndDate: string;
+        groupId?: string;
     }) => void;
     initialRule?: RecurringRule;
+    groups?: BudgetGroup[];
 }
 
 const PATTERNS = [
@@ -39,29 +42,32 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
     value: (i + 1).toString().padStart(2, '0'),
 }));
 
-export function BudgetRuleModal({ visible, onClose, onSave, initialRule }: BudgetRuleModalProps) {
+export function BudgetRuleModal({ visible, onClose, onSave, initialRule, groups = [] }: BudgetRuleModalProps) {
     const [categoryId, setCategoryId] = useState('');
     const [amount, setAmount] = useState('');
     const [patternBase, setPatternBase] = useState('monthly');
     const [yearlyMonth, setYearlyMonth] = useState('01');
     const [durationEndDate, setDurationEndDate] = useState('2030-12-31');
+    const [groupId, setGroupId] = useState<string | undefined>();
 
     useEffect(() => {
         if (initialRule) {
             setCategoryId(initialRule.categoryId);
-            setAmount(initialRule.amount.toString());
+            setAmount(Math.abs(initialRule.amount).toString());
             const [pBase, pValue] = initialRule.pattern.split(':');
             setPatternBase(pBase);
             if (pBase === 'yearly' && pValue) {
                 setYearlyMonth(pValue);
             }
             setDurationEndDate(initialRule.durationEndDate);
+            setGroupId(initialRule.groupId);
         } else {
             setCategoryId('');
             setAmount('');
             setPatternBase('monthly');
             setYearlyMonth('01');
             setDurationEndDate('2030-12-31');
+            setGroupId(undefined);
         }
     }, [initialRule, visible]);
 
@@ -71,15 +77,17 @@ export function BudgetRuleModal({ visible, onClose, onSave, initialRule }: Budge
         let pattern = patternBase;
         if (patternBase === 'yearly') {
             pattern = `yearly:${yearlyMonth}`;
-        } else if (patternBase === 'bi-monthly') {
-            // Default to odd if not specified, but PATTERNS handles the full string
         }
+
+        // UX improvement: Always treat as expense (negative) and handle absolute input
+        const numericAmount = -Math.abs(parseFloat(amount.replace(/[^0-9.]/g, '')) || 0);
 
         onSave({
             categoryId,
-            amount: parseFloat(amount),
+            amount: numericAmount,
             pattern,
             durationEndDate,
+            groupId,
         });
         onClose();
     };
@@ -91,120 +99,145 @@ export function BudgetRuleModal({ visible, onClose, onSave, initialRule }: Budge
             animationType="fade"
             onRequestClose={onClose}
         >
-            <TouchableWithoutFeedback onPress={onClose}>
-                <View style={styles.overlay}>
-                    <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-                        <KeyboardAvoidingView
-                            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                            style={styles.container}
-                        >
-                            <View style={styles.content}>
-                                <Text style={styles.title}>{initialRule ? '編輯週期預算' : '新增週期預算'}</Text>
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={{ flex: 1, justifyContent: 'center' }}
+            >
+                <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
+                    <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()} style={styles.container}>
+                        <View style={styles.content}>
+                            <Text style={styles.title}>{initialRule ? '編輯週期預算' : '新增週期預算'}</Text>
 
-                                <ScrollView showsVerticalScrollIndicator={false}>
-                                    <View style={styles.inputGroup}>
-                                        <Text style={styles.label}>項目名稱</Text>
-                                        <TextInput
-                                            style={styles.input}
-                                            placeholder="例如：房租、保險..."
-                                            value={categoryId}
-                                            onChangeText={setCategoryId}
-                                        />
+                            <ScrollView showsVerticalScrollIndicator={false}>
+                                <View style={styles.inputGroup}>
+                                    <Text style={styles.label}>項目名稱</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="例如：房租、保險..."
+                                        value={categoryId}
+                                        onChangeText={setCategoryId}
+                                    />
+                                </View>
+
+                                <View style={styles.inputGroup}>
+                                    <Text style={styles.label}>金額 (TWD)</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="0"
+                                        value={amount}
+                                        onChangeText={setAmount}
+                                        keyboardType="numeric"
+                                    />
+                                </View>
+
+                                <View style={styles.inputGroup}>
+                                    <Text style={styles.label}>週期模式</Text>
+                                    <View style={styles.patternGrid}>
+                                        {PATTERNS.map((p) => (
+                                            <TouchableOpacity
+                                                key={p.value}
+                                                style={[
+                                                    styles.patternBtn,
+                                                    (patternBase === p.value || (p.value.startsWith('bi-monthly') && patternBase === 'bi-monthly' && initialRule?.pattern === p.value)) && styles.patternBtnActive
+                                                ]}
+                                                onPress={() => {
+                                                    if (p.value.startsWith('bi-monthly')) {
+                                                        setPatternBase(p.value);
+                                                    } else {
+                                                        setPatternBase(p.value);
+                                                    }
+                                                }}
+                                            >
+                                                <Text style={[
+                                                    styles.patternText,
+                                                    (patternBase === p.value || (p.value.startsWith('bi-monthly') && patternBase === 'bi-monthly' && initialRule?.pattern === p.value)) && styles.patternTextActive
+                                                ]}>
+                                                    {p.label}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ))}
                                     </View>
+                                </View>
 
+                                {patternBase === 'yearly' && (
                                     <View style={styles.inputGroup}>
-                                        <Text style={styles.label}>金額 (TWD)</Text>
-                                        <TextInput
-                                            style={styles.input}
-                                            placeholder="0"
-                                            value={amount}
-                                            onChangeText={setAmount}
-                                            keyboardType="numeric"
-                                        />
-                                    </View>
-
-                                    <View style={styles.inputGroup}>
-                                        <Text style={styles.label}>週期模式</Text>
-                                        <View style={styles.patternGrid}>
-                                            {PATTERNS.map((p) => (
+                                        <Text style={styles.label}>月份 (每年)</Text>
+                                        <View style={styles.monthGrid}>
+                                            {MONTHS.map((m) => (
                                                 <TouchableOpacity
-                                                    key={p.value}
+                                                    key={m.value}
                                                     style={[
-                                                        styles.patternBtn,
-                                                        (patternBase === p.value || (p.value.startsWith('bi-monthly') && patternBase === 'bi-monthly' && initialRule?.pattern === p.value)) && styles.patternBtnActive
+                                                        styles.monthBtn,
+                                                        yearlyMonth === m.value && styles.monthBtnActive
                                                     ]}
-                                                    onPress={() => {
-                                                        if (p.value.startsWith('bi-monthly')) {
-                                                            setPatternBase(p.value);
-                                                        } else {
-                                                            setPatternBase(p.value);
-                                                        }
-                                                    }}
+                                                    onPress={() => setYearlyMonth(m.value)}
                                                 >
                                                     <Text style={[
-                                                        styles.patternText,
-                                                        (patternBase === p.value || (p.value.startsWith('bi-monthly') && patternBase === 'bi-monthly' && initialRule?.pattern === p.value)) && styles.patternTextActive
+                                                        styles.monthText,
+                                                        yearlyMonth === m.value && styles.monthTextActive
                                                     ]}>
-                                                        {p.label}
+                                                        {m.label}
                                                     </Text>
                                                 </TouchableOpacity>
                                             ))}
                                         </View>
                                     </View>
+                                )}
 
-                                    {patternBase === 'yearly' && (
-                                        <View style={styles.inputGroup}>
-                                            <Text style={styles.label}>月份 (每年)</Text>
-                                            <View style={styles.monthGrid}>
-                                                {MONTHS.map((m) => (
-                                                    <TouchableOpacity
-                                                        key={m.value}
-                                                        style={[
-                                                            styles.monthBtn,
-                                                            yearlyMonth === m.value && styles.monthBtnActive
-                                                        ]}
-                                                        onPress={() => setYearlyMonth(m.value)}
-                                                    >
-                                                        <Text style={[
-                                                            styles.monthText,
-                                                            yearlyMonth === m.value && styles.monthTextActive
-                                                        ]}>
-                                                            {m.label}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                ))}
-                                            </View>
-                                        </View>
-                                    )}
-
-                                    <View style={styles.inputGroup}>
-                                        <Text style={styles.label}>終止日期 (YYYY-MM-DD)</Text>
-                                        <TextInput
-                                            style={styles.input}
-                                            placeholder="2030-12-31"
-                                            value={durationEndDate}
-                                            onChangeText={setDurationEndDate}
-                                        />
-                                    </View>
-                                </ScrollView>
-
-                                <View style={styles.actions}>
-                                    <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-                                        <Text style={styles.cancelText}>取消</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={[styles.saveBtn, (!categoryId || !amount) && styles.disabledBtn]}
-                                        onPress={handleSave}
-                                        disabled={!categoryId || !amount}
-                                    >
-                                        <Text style={styles.saveText}>儲存</Text>
-                                    </TouchableOpacity>
+                                <View style={styles.inputGroup}>
+                                    <Text style={styles.label}>終止日期 (YYYY-MM-DD)</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="2030-12-31"
+                                        value={durationEndDate}
+                                        onChangeText={setDurationEndDate}
+                                    />
                                 </View>
+
+                                {groups.length > 0 && (
+                                    <View style={styles.inputGroup}>
+                                        <Divider style={{ marginVertical: spacing.md }} />
+                                        <Text style={styles.label}>歸屬群組 (選填)</Text>
+                                        <View style={styles.groupGrid}>
+                                            {groups.map((g) => (
+                                                <TouchableOpacity
+                                                    key={g.id}
+                                                    style={[
+                                                        styles.groupBtn,
+                                                        groupId === g.id && { borderColor: g.color || colors.primary, backgroundColor: (g.color || colors.primary) + '15' }
+                                                    ]}
+                                                    onPress={() => setGroupId(groupId === g.id ? undefined : g.id)}
+                                                >
+                                                    <View style={[styles.groupDot, { backgroundColor: g.color || colors.primary }]} />
+                                                    <Text style={[
+                                                        styles.groupText,
+                                                        groupId === g.id && { color: g.color || colors.primary, fontWeight: fontWeight.bold }
+                                                    ]}>
+                                                        {g.name}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            ))}
+                                        </View>
+                                    </View>
+                                )}
+                            </ScrollView>
+
+                            <View style={styles.actions}>
+                                <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+                                    <Text style={styles.cancelText}>取消</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.saveBtn, (!categoryId || !amount) && styles.disabledBtn]}
+                                    onPress={handleSave}
+                                    disabled={!categoryId || !amount}
+                                >
+                                    <Text style={styles.saveText}>儲存</Text>
+                                </TouchableOpacity>
                             </View>
-                        </KeyboardAvoidingView>
-                    </TouchableWithoutFeedback>
-                </View>
-            </TouchableWithoutFeedback>
+                        </View>
+                    </TouchableOpacity>
+                </TouchableOpacity>
+            </KeyboardAvoidingView>
         </Modal>
     );
 }
@@ -223,7 +256,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.background,
         borderRadius: radius.xl,
         padding: spacing.lg,
-        maxHeight: '80%',
+        maxHeight: '100%',
         ...shadows.lg,
     },
     title: {
@@ -331,5 +364,31 @@ const styles = StyleSheet.create({
     },
     disabledBtn: {
         opacity: 0.5,
+    },
+    groupGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.sm,
+        marginTop: 4,
+    },
+    groupBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: spacing.sm,
+        paddingHorizontal: spacing.md,
+        borderRadius: radius.md,
+        backgroundColor: colors.surfaceAlt,
+        borderWidth: 1,
+        borderColor: colors.borderLight,
+        gap: 6,
+    },
+    groupDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+    },
+    groupText: {
+        fontSize: fontSize.xs,
+        color: colors.textSecondary,
     },
 });

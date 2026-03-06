@@ -1,7 +1,8 @@
 import { synchronize } from '@nozbe/watermelondb/sync';
 import database from './index';
+import { checkAndGenerateSalary } from './writes';
 
-const API_BASE = __DEV__ ? 'http://localhost:11000' : 'https://api.net232.app';
+const API_BASE = __DEV__ ? 'http://10.140.100.50:11000' : 'https://api.net232.app';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let _isPushing = false;
@@ -89,6 +90,7 @@ export async function pullChanges(): Promise<void> {
     _emit('pulling');
     try {
         await _doSync(/* pushOnly */ false);
+        await checkAndGenerateSalary();
         _emit('idle');
     } catch (e: any) {
         console.error('[Sync] Pull failed:', e.message);

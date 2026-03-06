@@ -11,8 +11,8 @@ export const colors = {
 
     // ── Primary (霧霾藍綠) ────────────────────────────────────────
     primary: '#7A9E9F',
-    primaryLight: '#A8C5C6',
-    primaryDark: '#5A7E7F',
+    primaryLight: '#bfd9daff',
+    primaryDark: '#496c6dff',
 
     // ── Accent (乾燥玫瑰) ─────────────────────────────────────────
     accent: '#C4A0A0',
@@ -20,9 +20,9 @@ export const colors = {
     accentDark: '#A07878',
 
     // ── Neutral Warm (奶油米、焦糖) ──────────────────────────────
-    warmNeutral: '#E8DDD0',
+    warmNeutral: '#f0e8deff',
     sand: '#D4C4B0',
-    caramel: '#B8A090',
+    caramel: '#997a66ff',
 
     // ── Border / Separator ────────────────────────────────────────
     border: '#D0CCC8',

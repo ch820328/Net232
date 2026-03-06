@@ -11,15 +11,18 @@ import { useRouter } from 'expo-router';
 import { useDatabase, withObservables } from '@nozbe/watermelondb/react';
 import { colors, spacing, fontSize, fontWeight, radius, shadows } from '../src/theme';
 import { Card, SectionTitle, Divider, Amount, Tag } from '../src/components/ui';
-import { RecurringRule } from '../src/db/models';
+import { RecurringRule, BudgetGroup } from '../src/db/models';
 import { BudgetRuleModal } from '../src/components/BudgetRuleModal';
+import { upsertRecurringRule } from '../src/db/writes';
 import { syncWithServer } from '../src/db/syncService';
+import { getDeviceId } from '../src/utils/deviceId';
 
 interface BudgetRulesProps {
     rules: RecurringRule[];
+    groups: BudgetGroup[];
 }
 
-function BudgetRulesBase({ rules }: BudgetRulesProps) {
+function BudgetRulesBase({ rules, groups }: BudgetRulesProps) {
     const router = useRouter();
     const database = useDatabase();
     const [modalVisible, setModalVisible] = useState(false);
@@ -37,23 +40,15 @@ function BudgetRulesBase({ rules }: BudgetRulesProps) {
 
     const handleSaveRule = async (data: any) => {
         try {
-            await database.write(async () => {
-                if (editingRule) {
-                    await editingRule.update((record) => {
-                        record.categoryId = data.categoryId;
-                        record.amount = data.amount;
-                        record.pattern = data.pattern;
-                        record.durationEndDate = data.durationEndDate;
-                    });
-                } else {
-                    await database.get<RecurringRule>('recurring_rules').create((record) => {
-                        record.userId = 'user_1'; // Mock user
-                        record.categoryId = data.categoryId;
-                        record.amount = data.amount;
-                        record.pattern = data.pattern;
-                        record.durationEndDate = data.durationEndDate;
-                    });
-                }
+            const deviceId = await getDeviceId();
+            await upsertRecurringRule({
+                id: editingRule?.id,
+                userId: deviceId,
+                categoryId: data.categoryId,
+                amount: data.amount,
+                pattern: data.pattern,
+                durationEndDate: data.durationEndDate,
+                groupId: data.groupId,
             });
             // Trigger sync
             syncWithServer();
@@ -116,9 +111,16 @@ function BudgetRulesBase({ rules }: BudgetRulesProps) {
                                 <View style={styles.ruleHeader}>
                                     <View>
                                         <Text style={styles.categoryName}>{rule.categoryId}</Text>
-                                        <Text style={styles.patternLabel}>{formatPattern(rule.pattern)}</Text>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                            <Text style={styles.patternLabel}>{formatPattern(rule.pattern)}</Text>
+                                            {rule.groupId && groups.find(g => g.id === rule.groupId) && (
+                                                <View style={[styles.groupBadge, { backgroundColor: groups.find(g => g.id === rule.groupId)?.color || colors.primary }]}>
+                                                    <Text style={styles.groupBadgeText}>{groups.find(g => g.id === rule.groupId)?.name}</Text>
+                                                </View>
+                                            )}
+                                        </View>
                                     </View>
-                                    <Amount value={rule.amount} size="lg" variant={rule.amount < 0 ? 'negative' : 'positive'} />
+                                    <Amount value={Math.abs(rule.amount)} size="lg" variant={rule.amount < 0 ? 'negative' : 'positive'} />
                                 </View>
 
                                 <Divider style={{ marginVertical: spacing.sm }} />
@@ -148,6 +150,7 @@ function BudgetRulesBase({ rules }: BudgetRulesProps) {
                 onClose={() => setModalVisible(false)}
                 onSave={handleSaveRule}
                 initialRule={editingRule}
+                groups={groups}
             />
         </View>
     );
@@ -155,9 +158,16 @@ function BudgetRulesBase({ rules }: BudgetRulesProps) {
 
 const enhance = withObservables([], ({ database }: { database: any }) => ({
     rules: database.collections.get('recurring_rules').query().observe(),
+    groups: database.collections.get('budget_groups').query().observe(),
 }));
 
-export default enhance(BudgetRulesBase as any);
+const BudgetRulesEnhanced = enhance(BudgetRulesBase as any);
+
+export default function BudgetRules() {
+    const { useDatabase } = require('@nozbe/watermelondb/react');
+    const database = useDatabase();
+    return <BudgetRulesEnhanced database={database} />;
+}
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background },
@@ -210,6 +220,16 @@ const styles = StyleSheet.create({
         fontSize: fontSize.xs,
         color: colors.danger,
         fontWeight: fontWeight.semibold,
+    },
+    groupBadge: {
+        paddingHorizontal: 4,
+        paddingVertical: 1,
+        borderRadius: 3,
+    },
+    groupBadgeText: {
+        fontSize: 9,
+        color: colors.textInverse,
+        fontWeight: 'bold',
     },
     emptyContainer: {
         padding: spacing.xl,

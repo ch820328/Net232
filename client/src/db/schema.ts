@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export default appSchema({
-    version: 1,
+    version: 6,
     tables: [
         tableSchema({
             name: 'salary_profiles',
@@ -13,6 +13,9 @@ export default appSchema({
                 { name: 'health_ins', type: 'number' },
                 { name: 'welfare', type: 'number' },
                 { name: 'withholding_tax', type: 'number' },
+                { name: 'payday', type: 'number', isOptional: true },
+                { name: 'components', type: 'string', isOptional: true },
+                { name: 'last_generated_month', type: 'string', isOptional: true },
                 { name: 'updated_at', type: 'number' },
                 { name: 'deleted_at', type: 'number', isOptional: true },
             ],
@@ -42,6 +45,17 @@ export default appSchema({
             ],
         }),
         tableSchema({
+            name: 'budget_groups',
+            columns: [
+                { name: 'user_id', type: 'string' },
+                { name: 'name', type: 'string' },
+                { name: 'color', type: 'string', isOptional: true },
+                { name: 'sort_order', type: 'number' },
+                { name: 'updated_at', type: 'number' },
+                { name: 'deleted_at', type: 'number', isOptional: true },
+            ],
+        }),
+        tableSchema({
             name: 'budget_entries',
             columns: [
                 { name: 'user_id', type: 'string' },
@@ -49,6 +63,7 @@ export default appSchema({
                 { name: 'category_id', type: 'string' },
                 { name: 'amount', type: 'number' },
                 { name: 'status', type: 'string' },  // 'AUTO' | 'MANUAL'
+                { name: 'group_id', type: 'string', isOptional: true },
                 { name: 'updated_at', type: 'number' },
                 { name: 'deleted_at', type: 'number', isOptional: true },
             ],
@@ -61,6 +76,18 @@ export default appSchema({
                 { name: 'pattern', type: 'string' },
                 { name: 'amount', type: 'number' },
                 { name: 'duration_end_date', type: 'string' },
+                { name: 'group_id', type: 'string', isOptional: true },
+                { name: 'updated_at', type: 'number' },
+                { name: 'deleted_at', type: 'number', isOptional: true },
+            ],
+        }),
+        tableSchema({
+            name: 'assets',
+            columns: [
+                { name: 'user_id', type: 'string' },
+                { name: 'name', type: 'string' },
+                { name: 'amount', type: 'number' },
+                { name: 'category', type: 'string' },  // 'liquid', 'investment', 'fixed'
                 { name: 'updated_at', type: 'number' },
                 { name: 'deleted_at', type: 'number', isOptional: true },
             ],

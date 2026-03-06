@@ -23,19 +23,19 @@ export default function TabLayout() {
         >
             <Tabs.Screen
                 name="index"
-                options={{ title: '總覽', tabBarIcon: ({ color }) => <TabIcon emoji="◎" color={color} /> }}
+                options={{ title: '總覽', tabBarIcon: ({ color }) => <TabIcon emoji="○" color={color} /> }}
             />
             <Tabs.Screen
-                name="salary"
-                options={{ title: '薪資', tabBarIcon: ({ color }) => <TabIcon emoji="¥" color={color} /> }}
+                name="income"
+                options={{ title: '收入模板', tabBarIcon: ({ color }) => <TabIcon emoji="¥" color={color} /> }}
+            />
+            <Tabs.Screen
+                name="assets"
+                options={{ title: '資產', tabBarIcon: ({ color }) => <TabIcon emoji="$" color={color} /> }}
             />
             <Tabs.Screen
                 name="budget"
-                options={{ title: '預算', tabBarIcon: ({ color }) => <TabIcon emoji="≋" color={color} /> }}
-            />
-            <Tabs.Screen
-                name="rsu"
-                options={{ title: 'RSU', tabBarIcon: ({ color }) => <TabIcon emoji="◈" color={color} /> }}
+                options={{ title: '預算', tabBarIcon: ({ color }) => <TabIcon emoji="≈" color={color} /> }}
             />
         </Tabs>
     );

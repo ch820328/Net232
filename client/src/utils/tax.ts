@@ -25,12 +25,11 @@ export function estimateYearEndTax(annualIncomeTwd: number): number {
 }
 
 export function estimateTaxWarning(
-    monthlyGrossPay: number,
-    monthlyFoodAllowance: number,
+    monthlyTaxableIncome: number,
     monthlyWithholdingTax: number
-): number {
+): { expectedAnnualTax: number; annualizedWithholding: number; remainingText: number } {
     // Simple annualization
-    const annualizedIncome = (monthlyGrossPay + monthlyFoodAllowance) * 12;
+    const annualizedIncome = monthlyTaxableIncome * 12;
 
     // Simplified deductions (Personal Exemption ~100k + Standard ~137k + Special Salary ~218k = ~455k)
     // We will use 455,000 as the baseline deduction for a single wage earner.
@@ -40,5 +39,9 @@ export function estimateTaxWarning(
     const annualizedWithholding = monthlyWithholdingTax * 12;
 
     // Tax warning is the remaining tax to be paid (expected - withheld)
-    return expectedAnnualTax - annualizedWithholding;
+    return {
+        expectedAnnualTax,
+        annualizedWithholding,
+        remainingText: expectedAnnualTax - annualizedWithholding
+    };
 }
